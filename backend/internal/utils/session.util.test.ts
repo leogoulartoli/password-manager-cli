@@ -1,157 +1,104 @@
-// Mock modules before any imports
-jest.mock("fs");
-jest.mock("os", () => ({
-  homedir: jest.fn().mockReturnValue("/mock/home/dir"),
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Session } from "@supabase/supabase-js";
+import type { StoredSession } from "./session.util";
+
+/**
+ * These run against a real temporary directory rather than a mocked fs, so the
+ * file mode assertions actually prove the session is written 0600.
+ */
+
+let mockHome = "";
+
+jest.mock("node:os", () => ({
+  ...jest.requireActual<typeof os>("node:os"),
+  homedir: () => mockHome,
 }));
 
-import fs from "fs";
-import path from "path";
-import { SessionManager } from "./session.util";
+// Required lazily, because the session paths are resolved at module load and
+// need the mocked home directory to already be in place.
+let SessionManager: typeof import("./session.util").SessionManager;
+
+const stored: StoredSession = {
+  supabase: { access_token: "at", refresh_token: "rt", expires_at: 4102444800 } as Session,
+  vaultKey: Buffer.alloc(32, 7).toString("base64"),
+  email: "user@example.com",
+};
+
+beforeAll(() => {
+  mockHome = fs.mkdtempSync(path.join(jest.requireActual<typeof os>("node:os").tmpdir(), "pm-"));
+  SessionManager = require("./session.util").SessionManager;
+});
+
+afterEach(() => SessionManager.clear());
+afterAll(() => fs.rmSync(mockHome, { recursive: true, force: true }));
+
+const modeOf = (target: string) => fs.statSync(target).mode & 0o777;
 
 describe("SessionManager", () => {
-  const mockSession = {
-    user: { id: "123", email: "test@example.com" },
-    token: "mock-token",
-  };
-
-  const mockHomedir = "/mock/home/dir";
-  const expectedSessionFile = path.join(
-    mockHomedir,
-    ".password-manager",
-    "session.json"
-  );
-
-  beforeEach(() => {
-    jest.clearAllMocks();
+  it("round-trips a session", () => {
+    SessionManager.save(stored);
+    expect(SessionManager.get()).toEqual(stored);
   });
 
-  describe("saveSession", () => {
-    it("should create directory and save session", () => {
-      (fs.existsSync as jest.Mock).mockReturnValue(false);
-
-      SessionManager.saveSession(mockSession);
-
-      expect(fs.mkdirSync).toHaveBeenCalledWith(
-        path.dirname(expectedSessionFile),
-        { recursive: true }
-      );
-      expect(fs.writeFileSync).toHaveBeenCalledWith(
-        expectedSessionFile,
-        expect.any(String),
-        "utf8"
-      );
-
-      const savedSession = JSON.parse(
-        (fs.writeFileSync as jest.Mock).mock.calls[0][1]
-      );
-      expect(savedSession).toEqual({
-        data: mockSession,
-        createdAt: expect.any(Number),
-        expiresAt: expect.any(Number),
-      });
-    });
+  it("returns null when no session exists", () => {
+    expect(SessionManager.get()).toBeNull();
   });
 
-  describe("getSession", () => {
-    it("should return null if session file does not exist", () => {
-      (fs.existsSync as jest.Mock).mockReturnValue(false);
-
-      const result = SessionManager.getSession();
-
-      expect(result).toBeNull();
-    });
-
-    it("should return null if session has expired", () => {
-      const expiredSession = {
-        data: mockSession,
-        createdAt: Date.now() - 3600000,
-        expiresAt: Date.now() - 1000, // Expired 1 second ago
-      };
-
-      (fs.existsSync as jest.Mock).mockReturnValue(true);
-      (fs.readFileSync as jest.Mock).mockReturnValue(
-        JSON.stringify(expiredSession)
-      );
-
-      const result = SessionManager.getSession();
-
-      expect(result).toBeNull();
-      expect(fs.unlinkSync).toHaveBeenCalledWith(expectedSessionFile);
-    });
-
-    it("should return session data if session is valid", () => {
-      const validSession = {
-        data: mockSession,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + 3600000, // Expires in 1 hour
-      };
-
-      (fs.existsSync as jest.Mock).mockReturnValue(true);
-      (fs.readFileSync as jest.Mock).mockReturnValue(
-        JSON.stringify(validSession)
-      );
-
-      const result = SessionManager.getSession();
-
-      expect(result).toEqual(mockSession);
-    });
+  it("writes the session file readable only by its owner", () => {
+    SessionManager.save(stored);
+    expect(modeOf(SessionManager.path)).toBe(0o600);
   });
 
-  describe("clearSession", () => {
-    it("should delete session file if it exists", () => {
-      (fs.existsSync as jest.Mock).mockReturnValue(true);
-
-      SessionManager.clearSession();
-
-      expect(fs.unlinkSync).toHaveBeenCalledWith(expectedSessionFile);
-    });
-
-    it("should not throw if session file does not exist", () => {
-      (fs.existsSync as jest.Mock).mockReturnValue(false);
-
-      expect(() => SessionManager.clearSession()).not.toThrow();
-    });
+  it("writes the session directory traversable only by its owner", () => {
+    SessionManager.save(stored);
+    expect(modeOf(path.dirname(SessionManager.path))).toBe(0o700);
   });
 
-  describe("refreshSession", () => {
-    it("should refresh valid session", () => {
-      const validSession = {
-        data: mockSession,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + 1800000, // 30 minutes from now
-      };
+  it("leaves no temp file behind", () => {
+    SessionManager.save(stored);
+    const leftovers = fs
+      .readdirSync(path.dirname(SessionManager.path))
+      .filter((name) => name.endsWith(".tmp"));
+    expect(leftovers).toEqual([]);
+  });
 
-      (fs.existsSync as jest.Mock).mockReturnValue(true);
-      (fs.readFileSync as jest.Mock).mockReturnValue(
-        JSON.stringify(validSession)
-      );
+  it("does not expose createdAt/expiresAt bookkeeping to callers", () => {
+    SessionManager.save(stored);
+    expect(Object.keys(SessionManager.get() ?? {}).sort()).toEqual([
+      "email",
+      "supabase",
+      "vaultKey",
+    ]);
+  });
 
-      SessionManager.refreshSession();
+  it("discards an expired session and removes the file", () => {
+    SessionManager.save(stored);
 
-      expect(fs.writeFileSync).toHaveBeenCalled();
-      const refreshedSession = JSON.parse(
-        (fs.writeFileSync as jest.Mock).mock.calls[0][1]
-      );
-      expect(refreshedSession.expiresAt).toBeGreaterThan(
-        validSession.expiresAt
-      );
-    });
+    const onDisk = JSON.parse(fs.readFileSync(SessionManager.path, "utf8"));
+    onDisk.expiresAt = Date.now() - 1_000;
+    fs.writeFileSync(SessionManager.path, JSON.stringify(onDisk));
 
-    it("should not refresh expired session", () => {
-      const expiredSession = {
-        data: mockSession,
-        createdAt: Date.now() - 3600000,
-        expiresAt: Date.now() - 1000,
-      };
+    expect(SessionManager.get()).toBeNull();
+    expect(fs.existsSync(SessionManager.path)).toBe(false);
+  });
 
-      (fs.existsSync as jest.Mock).mockReturnValue(true);
-      (fs.readFileSync as jest.Mock).mockReturnValue(
-        JSON.stringify(expiredSession)
-      );
+  it("discards a corrupt session file", () => {
+    SessionManager.save(stored);
+    fs.writeFileSync(SessionManager.path, "{ not json");
 
-      SessionManager.refreshSession();
+    expect(SessionManager.get()).toBeNull();
+    expect(fs.existsSync(SessionManager.path)).toBe(false);
+  });
 
-      expect(fs.writeFileSync).not.toHaveBeenCalled();
-    });
+  it("clears an existing session", () => {
+    SessionManager.save(stored);
+    SessionManager.clear();
+    expect(SessionManager.get()).toBeNull();
+  });
+
+  it("does not throw when clearing with no session", () => {
+    expect(() => SessionManager.clear()).not.toThrow();
   });
 });

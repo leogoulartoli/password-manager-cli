@@ -1,5 +1,6 @@
 {
-  "watch": ["src"],
+  "watch": ["internal"],
   "ext": "ts",
-  "exec": "npx ts-node src/index.ts"
+  "ignore": ["**/*.test.ts"],
+  "exec": "ts-node internal/index.ts"
 }

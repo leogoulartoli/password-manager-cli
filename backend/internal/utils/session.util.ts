@@ -1,76 +1,89 @@
-import fs from "fs";
-import os from "os";
-import path from "path";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Session } from "@supabase/supabase-js";
 
-interface Session {
-  data: any;
+/**
+ * On-disk session for the CLI.
+ *
+ * This file holds both the Supabase tokens and the derived vault key, so it is
+ * the most sensitive thing the tool writes. It is created 0600 inside a 0700
+ * directory; anyone who can read it can read the vault, which is the price of
+ * not re-prompting for the master password on every single command.
+ */
+
+export interface StoredSession {
+  supabase: Session;
+  /** Base64 vault key. Derived locally at login and never sent to the server. */
+  vaultKey: string;
+  email: string;
+}
+
+interface SessionFile extends StoredSession {
   createdAt: number;
   expiresAt: number;
 }
 
-const SESSION_FILE = path.join(
-  os.homedir(),
-  ".password-manager",
-  "session.json"
-);
+const SESSION_DIR = path.join(os.homedir(), ".password-manager");
+const SESSION_FILE = path.join(SESSION_DIR, "session.json");
 
-const SESSION_DURATION = 60 * 60 * 1000; // 1 hour
+const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
+
+const SESSION_DURATION_MS = 60 * 60 * 1000;
 
 export class SessionManager {
-  static saveSession(sessionData: any) {
-    const dir = path.dirname(SESSION_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
+  static save(session: StoredSession): void {
+    fs.mkdirSync(SESSION_DIR, { recursive: true, mode: DIR_MODE });
 
-    const session: Session = {
-      data: sessionData,
-      createdAt: Date.now(),
-      expiresAt: Date.now() + SESSION_DURATION,
+    const now = Date.now();
+    const payload: SessionFile = {
+      ...session,
+      createdAt: now,
+      expiresAt: now + SESSION_DURATION_MS,
     };
 
-    fs.writeFileSync(SESSION_FILE, JSON.stringify(session), "utf8");
+    // Write via a private temp file then rename, so the session is never
+    // briefly visible at default permissions.
+    const tmp = `${SESSION_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(payload), { encoding: "utf8", mode: FILE_MODE });
+    fs.renameSync(tmp, SESSION_FILE);
   }
 
-  static getSession() {
+  static get(): StoredSession | null {
+    let raw: string;
     try {
-      if (fs.existsSync(SESSION_FILE)) {
-        const session: Session = JSON.parse(
-          fs.readFileSync(SESSION_FILE, "utf8")
-        );
-
-        // Check if session has expired
-        if (Date.now() > session.expiresAt) {
-          this.clearSession();
-          return null;
-        }
-
-        return session.data;
-      }
-    } catch (error) {
-      console.error("Error reading session:", error);
+      raw = fs.readFileSync(SESSION_FILE, "utf8");
+    } catch {
+      return null; // no session file is the normal logged-out state
     }
-    return null;
+
+    let session: SessionFile;
+    try {
+      session = JSON.parse(raw) as SessionFile;
+    } catch {
+      this.clear();
+      return null;
+    }
+
+    if (!session.expiresAt || Date.now() > session.expiresAt) {
+      this.clear();
+      return null;
+    }
+
+    const { supabase, vaultKey, email } = session;
+    return { supabase, vaultKey, email };
   }
 
-  static clearSession() {
+  static clear(): void {
     try {
-      if (fs.existsSync(SESSION_FILE)) {
-        fs.unlinkSync(SESSION_FILE);
-      }
-    } catch (error) {
-      console.error("Error clearing session:", error);
+      fs.unlinkSync(SESSION_FILE);
+    } catch {
+      // Already gone, which is the state the caller wanted.
     }
   }
 
-  static refreshSession() {
-    try {
-      const currentSession = this.getSession();
-      if (currentSession) {
-        this.saveSession(currentSession);
-      }
-    } catch (error) {
-      console.error("Error refreshing session:", error);
-    }
+  static get path(): string {
+    return SESSION_FILE;
   }
 }

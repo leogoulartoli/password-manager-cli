@@ -1,8 +1,9 @@
-import { input } from "@inquirer/prompts";
+#!/usr/bin/env node
+import { confirm, password as passwordPrompt } from "@inquirer/prompts";
 import { Command } from "commander";
 import { AuthService } from "./services/auth.service";
 import { PasswordService } from "./services/password.service";
-import { generatePassword } from "./utils/generate.util";
+import { DEFAULT_PASSWORD_LENGTH, generatePassword } from "./utils/generate.util";
 import { SessionManager } from "./utils/session.util";
 
 const program = new Command();
@@ -10,113 +11,193 @@ const program = new Command();
 program
   .name("pass-manager")
   .description("Password Manager CLI")
-  .version("1.0.0");
+  .version("1.0.0")
+  .showHelpAfterError();
 
-program
-  .command("add")
-  .description("Adds a new password")
-  .argument("<service>", "service name")
-  .argument("<username>", "username")
-  .argument("[password]", "password", generatePassword())
-  .action(async (service: string, username: string, password: string) => {
-    try {
-      const { user } = await AuthService.isAuthenticated();
-      if (!user) return;
-
-      await PasswordService.addPassword(user.id, service, username, password);
-      console.log("Password saved successfully!");
-    } catch (error) {
-      console.error("Error saving password:", error);
-    }
-  });
-
-program
-  .command("get")
-  .description("Gets a new password")
-  .argument("<service>", "service name")
-  .action(async (service: string) => {
-    const { user } = await AuthService.isAuthenticated();
-    if (!user) return;
-
-    const password = await PasswordService.getPassword(user.id, service);
-    console.log(password);
-  });
-
-program
-  .command("generate")
-  .description("Generates a new password")
-  .argument("[length]", "Length of the password", "8")
-  .action((length: string) => {
-    console.log(length, generatePassword(Number(length)));
-  });
+/* ---------------------------------------------------------------- account */
 
 program
   .command("signup")
   .description("Create a new account")
   .argument("<email>", "email address")
   .action(async (email: string) => {
-    const masterPass = await input({
+    const masterPassword = await passwordPrompt({
       message: "Create your master password:",
+      mask: true,
+      validate: (value) => value.length >= 12 || "Use at least 12 characters",
     });
-    try {
-      await AuthService.signUp(email, masterPass);
-      console.log("Account created successfully!");
-    } catch (error) {
-      console.error("Error creating account:", error);
+
+    const confirmation = await passwordPrompt({
+      message: "Confirm your master password:",
+      mask: true,
+    });
+
+    if (masterPassword !== confirmation) {
+      throw new Error("Passwords do not match");
     }
+
+    await AuthService.signUp(email, masterPassword);
+
+    console.log("Account created. Check your inbox if email confirmation is enabled.");
+    console.log(
+      "\nYour master password is never sent to the server and cannot be reset.\n" +
+        "If you lose it, your vault is unrecoverable."
+    );
   });
 
 program
   .command("login")
-  .description("Login to your account")
+  .description("Log in to your account")
   .argument("<email>", "email address")
   .action(async (email: string) => {
-    const masterPassword = await input({
+    const masterPassword = await passwordPrompt({
       message: "Enter your master password:",
+      mask: true,
     });
 
-    try {
-      const { user } = await AuthService.signIn(email, masterPassword);
-      console.log("Logged in successfully!");
-    } catch (error) {
-      console.error("Error logging in:", error);
-    }
+    await AuthService.signIn(email, masterPassword);
+    console.log(`Logged in as ${email}.`);
   });
 
 program
   .command("logout")
-  .description("Logout from your account")
+  .description("Log out on this machine")
   .action(async () => {
-    try {
-      await AuthService.signOut();
-      console.log("Logged out successfully!");
-    } catch (error) {
-      console.error("Error logging out:", error);
+    await AuthService.signOut();
+    console.log("Logged out.");
+  });
+
+program
+  .command("whoami")
+  .description("Show the currently logged-in account")
+  .action(async () => {
+    const { user } = await AuthService.requireSession();
+    console.log(user.email);
+    console.log(`Session file: ${SessionManager.path}`);
+  });
+
+/* ------------------------------------------------------------------ vault */
+
+program
+  .command("add")
+  .description("Add a new password (generates one when omitted)")
+  .argument("<service>", "service name")
+  .argument("<username>", "username")
+  .argument("[password]", "password; generated if not supplied")
+  .action(async (service: string, username: string, supplied?: string) => {
+    const { user, vaultKey } = await AuthService.requireSession();
+
+    const secret = supplied ?? generatePassword();
+    await PasswordService.add(user.id, vaultKey, service, username, secret);
+
+    console.log(`Saved ${username}@${service}.`);
+    if (!supplied) {
+      // Nothing else will ever show this to the user unprompted, so it has to
+      // be printed at the moment it is created.
+      console.log(`Generated password: ${secret}`);
     }
   });
 
-//   •	Core Features:
-//   1.	Create a new password entry: Users can add a new password, which includes the service name, username, and password.
-//   2.	Retrieve a password: Users can search for and retrieve a password based on the service name.
-//   3.	Update a password: Users can update the password for a given service.
-//   4.	Delete a password entry: Users can remove a password entry from the manager.
-//   5.	List all stored entries: Display all saved password entries.
-//   6.	Generate a secure password: Allow users to generate a strong random password.
-//   7.	Encrypt/Decrypt passwords: Securely store passwords using encryption and decrypt them when retrieved.
-//   8.	Master password protection: Require a master password to access and manage the stored passwords.
-//   •	Optional Features:
-//   1.	Password strength analysis: Analyze and suggest improvements for password strength.
-//   2.	Backup and restore: Allow users to backup their encrypted password database and restore it when needed.
-//   3.	Synchronization: Sync the password database with cloud storage for multi-device access.
+program
+  .command("get")
+  .description("Retrieve a stored password")
+  .argument("<service>", "service name")
+  .action(async (service: string) => {
+    const { user, vaultKey } = await AuthService.requireSession();
 
-program.parse(process.argv);
+    const entry = await PasswordService.get(user.id, vaultKey, service);
+    if (!entry) throw new Error(`No entry found for "${service}"`);
 
-// Set up periodic session refresh every 5 minutes
-const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
+    console.log(entry.password);
+  });
 
-setInterval(() => {
-  const currentSession = SessionManager.getSession();
-  if (currentSession) {
-    SessionManager.refreshSession();
+program
+  .command("list")
+  .description("List stored entries (does not reveal passwords)")
+  .action(async () => {
+    const { user } = await AuthService.requireSession();
+
+    const entries = await PasswordService.list(user.id);
+    if (entries.length === 0) {
+      console.log("No entries yet. Add one with `pass-manager add <service> <username>`.");
+      return;
+    }
+
+    console.table(
+      entries.map((entry) => ({
+        service: entry.service,
+        username: entry.username,
+        updated: entry.updated_at.slice(0, 10),
+      }))
+    );
+  });
+
+program
+  .command("update")
+  .description("Replace the password for a service")
+  .argument("<service>", "service name")
+  .argument("[password]", "new password; generated if not supplied")
+  .action(async (service: string, supplied?: string) => {
+    const { user, vaultKey } = await AuthService.requireSession();
+
+    const secret = supplied ?? generatePassword();
+    const entry = await PasswordService.update(user.id, vaultKey, service, secret);
+    if (!entry) throw new Error(`No entry found for "${service}"`);
+
+    console.log(`Updated ${service}.`);
+    if (!supplied) {
+      console.log(`Generated password: ${secret}`);
+    }
+  });
+
+program
+  .command("delete")
+  .description("Delete a stored entry")
+  .argument("<service>", "service name")
+  .option("-y, --yes", "skip the confirmation prompt")
+  .action(async (service: string, options: { yes?: boolean }) => {
+    const { user } = await AuthService.requireSession();
+
+    if (!options.yes) {
+      const confirmed = await confirm({
+        message: `Delete the entry for "${service}"?`,
+        default: false,
+      });
+      if (!confirmed) {
+        console.log("Cancelled.");
+        return;
+      }
+    }
+
+    const removed = await PasswordService.remove(user.id, service);
+    if (removed === 0) throw new Error(`No entry found for "${service}"`);
+
+    console.log(`Deleted ${service}.`);
+  });
+
+/* ----------------------------------------------------------------- offline */
+
+program
+  .command("generate")
+  .description("Generate a password without storing it")
+  .argument("[length]", "length of the password", String(DEFAULT_PASSWORD_LENGTH))
+  .action((length: string) => {
+    const parsed = Number(length);
+    if (!Number.isInteger(parsed)) {
+      throw new Error(`Invalid length "${length}"`);
+    }
+    // Only the password, so the output stays pipeable.
+    console.log(generatePassword(parsed));
+  });
+
+/* -------------------------------------------------------------------- run */
+
+program.parseAsync(process.argv).catch((error: unknown) => {
+  // Ctrl-C at a prompt is a normal way to bail out, not an error worth a stack.
+  if (error instanceof Error && error.name === "ExitPromptError") {
+    process.exit(130);
   }
-}, REFRESH_INTERVAL);
+
+  console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+});
