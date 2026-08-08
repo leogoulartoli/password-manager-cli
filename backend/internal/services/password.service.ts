@@ -3,13 +3,10 @@ import { decrypt, encrypt } from "../crypto/cipher";
 import type { PasswordRow, VaultEntry } from "../types/database.types";
 
 /**
- * Vault CRUD. Every method takes the vault key explicitly rather than reaching
- * for a module-level secret, which keeps it obvious that nothing here can run
- * without the user's master password having been derived first.
- *
- * Row ownership is enforced by row-level security in the database (see
- * supabase/migrations); the user_id filters here are for clarity and to keep
- * single-row lookups unambiguous.
+ * The vault key is passed in rather than read from module state, so nothing
+ * here can run without the master password having been derived first. Row
+ * ownership is enforced by row-level security (see supabase/migrations); the
+ * user_id filters only keep single-row lookups unambiguous.
  */
 export class PasswordService {
   static async add(

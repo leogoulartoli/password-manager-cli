@@ -92,8 +92,7 @@ program
 
     console.log(`Saved ${username}@${service}.`);
     if (!supplied) {
-      // Nothing else will ever show this to the user unprompted, so it has to
-      // be printed at the moment it is created.
+      // Nothing else ever shows this unprompted, so it has to be printed now.
       console.log(`Generated password: ${secret}`);
     }
   });

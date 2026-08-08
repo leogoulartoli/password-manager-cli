@@ -1,4 +1,3 @@
-/** A row of the `passwords` table exactly as it is stored. */
 export interface PasswordRow {
   id: string;
   user_id: string;

@@ -2,8 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  // The config file itself is not part of the TS project, so type-aware
-  // linting cannot parse it.
+  // *.mjs is outside the TS project, so type-aware linting cannot parse it.
   { ignores: ["dist/**", "node_modules/**", "*.mjs"] },
   js.configs.recommended,
   {
@@ -13,8 +12,7 @@ export default tseslint.config(
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     rules: {
-      // The vault key is a Buffer that must never end up in a log line or an
-      // error message, so accidental stringification is worth failing on.
+      // The vault key is a Buffer; accidental stringification must not compile.
       "@typescript-eslint/no-base-to-string": "error",
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-misused-promises": "error",

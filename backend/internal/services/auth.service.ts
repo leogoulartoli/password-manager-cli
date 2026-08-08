@@ -3,7 +3,6 @@ import { getSupabase } from "../config/supabase";
 import { deriveCredentials } from "../crypto/keys";
 import { SessionManager } from "../utils/session.util";
 
-/** Refresh once the access token is within this window of expiring. */
 const REFRESH_THRESHOLD_SECONDS = 60;
 
 export class NotAuthenticatedError extends Error {
@@ -19,10 +18,6 @@ export interface ActiveSession {
 }
 
 export class AuthService {
-  /**
-   * Supabase receives the derived auth secret, never the master password, so
-   * the account password and the vault key stay cryptographically separate.
-   */
   static async signUp(email: string, masterPassword: string): Promise<void> {
     const { authSecret } = deriveCredentials(masterPassword, email);
 
@@ -47,11 +42,7 @@ export class AuthService {
     });
   }
 
-  /**
-   * Loads the stored session, refreshing the access token when it is close to
-   * expiry. Throws NotAuthenticatedError rather than returning a falsy user,
-   * so callers cannot forget to check.
-   */
+  /** Throws rather than returning a falsy user, so callers cannot skip the check. */
   static async requireSession(): Promise<ActiveSession> {
     const stored = SessionManager.get();
     if (!stored) throw new NotAuthenticatedError();

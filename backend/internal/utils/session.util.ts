@@ -4,12 +4,10 @@ import path from "node:path";
 import type { Session } from "@supabase/supabase-js";
 
 /**
- * On-disk session for the CLI.
- *
  * This file holds both the Supabase tokens and the derived vault key, so it is
- * the most sensitive thing the tool writes. It is created 0600 inside a 0700
- * directory; anyone who can read it can read the vault, which is the price of
- * not re-prompting for the master password on every single command.
+ * the most sensitive thing the tool writes. Anyone who can read it can read the
+ * vault, which is the price of not re-prompting for the master password on
+ * every command.
  */
 
 export interface StoredSession {
@@ -43,8 +41,8 @@ export class SessionManager {
       expiresAt: now + SESSION_DURATION_MS,
     };
 
-    // Write via a private temp file then rename, so the session is never
-    // briefly visible at default permissions.
+    // Temp file then rename, so the session is never briefly visible at
+    // default permissions.
     const tmp = `${SESSION_FILE}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(payload), { encoding: "utf8", mode: FILE_MODE });
     fs.renameSync(tmp, SESSION_FILE);
@@ -55,7 +53,7 @@ export class SessionManager {
     try {
       raw = fs.readFileSync(SESSION_FILE, "utf8");
     } catch {
-      return null; // no session file is the normal logged-out state
+      return null; // missing file is the normal logged-out state
     }
 
     let session: SessionFile;
@@ -79,7 +77,7 @@ export class SessionManager {
     try {
       fs.unlinkSync(SESSION_FILE);
     } catch {
-      // Already gone, which is the state the caller wanted.
+      // Already gone.
     }
   }
 

@@ -24,7 +24,6 @@ describe("generatePassword", () => {
   });
 
   it("does not place the guaranteed classes in a fixed order", () => {
-    // Without the shuffle the first character would always be uppercase.
     const firstChars = new Set(
       Array.from({ length: 200 }, () => generatePassword()[0] as string)
     );

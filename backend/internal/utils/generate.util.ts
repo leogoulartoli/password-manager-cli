@@ -1,9 +1,7 @@
 import { randomInt } from "node:crypto";
 
-/**
- * Character classes kept separate so a generated password can be guaranteed
- * to contain at least one of each — many sites reject passwords that don't.
- */
+// Kept separate so every generated password contains at least one of each;
+// many sites reject passwords that don't.
 const UPPERCASE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
 const DIGITS = "0123456789";
@@ -16,12 +14,11 @@ export const MIN_PASSWORD_LENGTH = CLASSES.length;
 export const DEFAULT_PASSWORD_LENGTH = 20;
 
 function pick(alphabet: string): string {
-  // randomInt draws from the OS CSPRNG and rejects modulo-biased samples,
-  // unlike Math.random which is neither seeded nor uniform enough for this.
+  // randomInt draws from the OS CSPRNG and rejects modulo-biased samples.
   return alphabet[randomInt(alphabet.length)] as string;
 }
 
-/** Fisher-Yates using the same CSPRNG, so the class-guarantee prefix isn't positional. */
+/** Without this the guaranteed classes would always sit in the first four slots. */
 function shuffle(characters: string[]): string[] {
   for (let i = characters.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);

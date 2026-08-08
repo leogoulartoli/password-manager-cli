@@ -18,8 +18,7 @@ describe("cipher", () => {
   );
 
   it("produces a different record each time for the same input", () => {
-    // A fresh IV per call is what makes key reuse safe; identical output here
-    // would mean the IV was fixed.
+    // Identical output would mean the IV was fixed, which breaks key reuse.
     const records = new Set(Array.from({ length: 50 }, () => encrypt("same", key)));
     expect(records.size).toBe(50);
   });

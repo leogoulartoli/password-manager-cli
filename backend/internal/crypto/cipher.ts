@@ -1,11 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 /**
- * Authenticated encryption for vault entries.
- *
- * AES-256-GCM gives confidentiality and integrity in one pass: a tampered
- * ciphertext fails to decrypt rather than returning plausible garbage.
- * Records are versioned so the format can change without a flag day.
+ * AES-256-GCM authenticates as well as encrypts, so a tampered ciphertext
+ * fails to decrypt rather than returning plausible garbage. Records carry a
+ * version prefix so the format can change without a flag day.
  */
 
 const ALGORITHM = "aes-256-gcm";
@@ -26,10 +24,7 @@ function assertKey(key: Buffer): void {
   }
 }
 
-/**
- * Returns `v1.<iv>.<tag>.<ciphertext>`, each part base64url encoded.
- * A fresh IV per call is what makes reusing the same key safe.
- */
+/** Returns `v1.<iv>.<tag>.<ciphertext>`. A fresh IV per call makes key reuse safe. */
 export function encrypt(plaintext: string, key: Buffer): string {
   assertKey(key);
 
@@ -66,8 +61,7 @@ export function decrypt(record: string, key: Buffer): string {
       decipher.final(),
     ]).toString("utf8");
   } catch {
-    // Wrong key and tampered ciphertext are indistinguishable here, and
-    // deliberately so — saying which one failed leaks information.
+    // Not distinguishing a wrong key from a tampered record is deliberate.
     throw new DecryptionError(
       "Could not decrypt entry: wrong vault key or the record has been modified"
     );

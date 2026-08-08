@@ -2,12 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 
-/**
- * Loads configuration from the first .env found walking up from this file.
- * dotenv's default resolves against process.cwd(), which breaks the moment
- * the CLI is run from anywhere other than backend/.
- */
-
+// Walks up from this file rather than using dotenv's default, which resolves
+// against process.cwd() and so breaks when the CLI runs from anywhere but backend/.
 function loadDotenv(): void {
   let dir = __dirname;
 
@@ -19,7 +15,7 @@ function loadDotenv(): void {
     }
 
     const parent = path.dirname(dir);
-    if (parent === dir) return; // reached the filesystem root
+    if (parent === dir) return;
     dir = parent;
   }
 }
@@ -37,10 +33,7 @@ function required(name: string): string {
   return value;
 }
 
-/**
- * Getters rather than eager reads: commands that never talk to Supabase
- * (`generate`, `--help`) must not fail because the project isn't configured.
- */
+// Getters, not eager reads: `generate` and `--help` must work unconfigured.
 export const env = {
   get supabaseUrl(): string {
     return required("SUPABASE_URL");

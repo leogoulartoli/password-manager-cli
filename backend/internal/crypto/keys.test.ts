@@ -33,8 +33,8 @@ describe("key derivation", () => {
   });
 
   it("keeps the auth secret and the vault key independent", () => {
-    // The server sees the auth secret. If the vault key were derivable from
-    // it, the whole zero-knowledge property would collapse.
+    // The server sees the auth secret; deriving the vault key from it would
+    // collapse the whole zero-knowledge property.
     const masterKey = deriveMasterKey(master, email);
     const authSecret = Buffer.from(deriveAuthSecret(masterKey), "base64");
 

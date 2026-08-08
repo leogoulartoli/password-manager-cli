@@ -14,8 +14,8 @@ const userId = "user-1";
 
 /**
  * Supabase query builders are chainable and awaitable. This records every call
- * in the chain and resolves to a canned result, which is enough to assert what
- * the service sends to the database without standing one up.
+ * in the chain and resolves to a canned result, so the assertions can check
+ * what the service sends without standing a database up.
  */
 function stubChain(result: { data: unknown; error: unknown }) {
   const calls: Array<{ method: string; args: unknown[] }> = [];
@@ -106,7 +106,6 @@ describe("PasswordService.get", () => {
 
 describe("PasswordService.list", () => {
   it("never requests the encrypted column", async () => {
-    // Listing is the one read that must not be able to leak secrets.
     const chain = stubChain({ data: [], error: null });
 
     await PasswordService.list(userId);

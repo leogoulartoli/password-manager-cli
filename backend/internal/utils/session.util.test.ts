@@ -4,10 +4,8 @@ import path from "node:path";
 import type { Session } from "@supabase/supabase-js";
 import type { StoredSession } from "./session.util";
 
-/**
- * These run against a real temporary directory rather than a mocked fs, so the
- * file mode assertions actually prove the session is written 0600.
- */
+// Real temp directory rather than a mocked fs, so the mode assertions actually
+// prove the session is written 0600.
 
 let mockHome = "";
 

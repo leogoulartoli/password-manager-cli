@@ -1,8 +1,6 @@
--- Vault storage.
---
 -- The server stores ciphertext only. Encryption happens on the client with a
 -- key derived from the user's master password, so this table is useless to
--- anyone who dumps it -- including whoever runs the database.
+-- anyone who dumps it, including whoever runs the database.
 
 create table if not exists public.passwords (
     id                 uuid primary key default gen_random_uuid(),
@@ -37,8 +35,6 @@ create trigger passwords_touch_updated_at
     for each row
     execute function public.touch_updated_at();
 
--- Row-level security.
---
 -- The CLI ships the anon key, so these policies are the only thing preventing
 -- one authenticated user from reading another's rows. Without them the vault
 -- is world-readable to anyone who signs up.
