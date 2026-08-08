@@ -3,11 +3,15 @@
     "target": "ES6", // ES6 or later
     "module": "CommonJS", // For Node.js
     "outDir": "./dist", // Output directory for compiled files
-    "rootDir": "./src", // Root directory of your TypeScript files
+    "rootDir": ".",
     "strict": true, // Enable strict type checking
     "esModuleInterop": true, // Enable interoperability between CommonJS and ES Modules
-    "skipLibCheck": true // Skip type checking of declaration files
+    "skipLibCheck": true, // Skip type checking of declaration files
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    }
   },
-  "include": ["src/**/*.ts"], // Include all .ts files in the src directory
+  "include": ["cmd/**/*.ts", "internal/**/*.ts", "api/**/*.ts"],
   "exclude": ["node_modules"] // Exclude node_modules from the compilation
 }
