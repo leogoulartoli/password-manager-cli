@@ -44,6 +44,11 @@ create trigger passwords_touch_updated_at
 -- is world-readable to anyone who signs up.
 
 alter table public.passwords enable row level security;
+
+-- FORCE also subjects the table owner to these policies. auth.uid() is null in
+-- the dashboard SQL editor, so after this even the project owner cannot select
+-- from this table there. That is the intended posture -- the rows are ciphertext
+-- and nobody, including you, should be reading them out of band.
 alter table public.passwords force row level security;
 
 drop policy if exists "passwords are selectable by owner" on public.passwords;
