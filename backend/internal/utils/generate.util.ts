@@ -32,9 +32,7 @@ function shuffle(characters: string[]): string[] {
 
 export function generatePassword(length: number = DEFAULT_PASSWORD_LENGTH): string {
   if (!Number.isInteger(length) || length < MIN_PASSWORD_LENGTH) {
-    throw new Error(
-      `Password length must be an integer of at least ${MIN_PASSWORD_LENGTH}`
-    );
+    throw new Error(`Password length must be an integer of at least ${MIN_PASSWORD_LENGTH}`);
   }
 
   const characters = CLASSES.map(pick);

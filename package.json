@@ -1,0 +1,29 @@
+{
+  "name": "password-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-knowledge password manager: a CLI today, a web UI in progress",
+  "license": "MIT",
+  "author": "Leonardo Goulart de Oliveira",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "cli": "npm run start -w backend --",
+    "dev:cli": "npm run dev -w backend",
+    "dev:web": "npm run dev -w frontend",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  }
+}

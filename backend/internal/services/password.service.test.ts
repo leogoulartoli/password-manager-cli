@@ -25,7 +25,8 @@ function stubChain(result: { data: unknown; error: unknown }) {
     {
       get(_target, prop: string) {
         if (prop === "then") {
-          return (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve);
+          return (resolve: (value: unknown) => unknown) =>
+            Promise.resolve(result).then(resolve);
         }
         return (...args: unknown[]) => {
           calls.push({ method: prop, args });
@@ -135,9 +136,7 @@ describe("PasswordService.update", () => {
 
   it("returns null when the service does not exist", async () => {
     stubChain({ data: null, error: null });
-    await expect(
-      PasswordService.update(userId, vaultKey, "nope", "x")
-    ).resolves.toBeNull();
+    await expect(PasswordService.update(userId, vaultKey, "nope", "x")).resolves.toBeNull();
   });
 });
 

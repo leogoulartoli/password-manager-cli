@@ -54,7 +54,7 @@ describe("cipher", () => {
   });
 
   it("rejects a tampered auth tag", () => {
-    const [version, iv, , ciphertext] = encrypt("secret", key).split(".") as string[];
+    const [version, iv, , ciphertext] = encrypt("secret", key).split(".");
     const forged = randomBytes(16).toString("base64url");
 
     expect(() => decrypt([version, iv, forged, ciphertext].join("."), key)).toThrow(

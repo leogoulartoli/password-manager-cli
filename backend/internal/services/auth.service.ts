@@ -94,7 +94,9 @@ export class AuthService {
       await getSupabase().auth.setSession(stored.supabase);
       // A failure here only means the server-side token outlives the local
       // one; clearing local state is what actually logs this machine out.
-      await getSupabase().auth.signOut().catch(() => undefined);
+      await getSupabase()
+        .auth.signOut()
+        .catch(() => undefined);
     }
 
     SessionManager.clear();

@@ -27,7 +27,9 @@ const stored: StoredSession = {
 };
 
 beforeAll(() => {
-  mockHome = fs.mkdtempSync(path.join(jest.requireActual<typeof os>("node:os").tmpdir(), "pm-"));
+  mockHome = fs.mkdtempSync(
+    path.join(jest.requireActual<typeof os>("node:os").tmpdir(), "pm-")
+  );
   SessionManager = require("./session.util").SessionManager;
 });
 
