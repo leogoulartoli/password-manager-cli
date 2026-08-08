@@ -58,7 +58,7 @@ is no reset, because there is no copy of the key anywhere but your machine.
 
 ## Prerequisites
 
-- Node.js 20 or newer
+- Node.js 22 or newer (see [`.nvmrc`](.nvmrc); `nvm use` picks it up)
 - A Supabase project
 
 ## Setup

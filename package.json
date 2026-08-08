@@ -6,7 +6,7 @@
   "license": "MIT",
   "author": "Leonardo Goulart de Oliveira",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "workspaces": [
     "backend",
