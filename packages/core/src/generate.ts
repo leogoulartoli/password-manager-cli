@@ -1,5 +1,3 @@
-import { randomInt } from "node:crypto";
-
 // Every password gets at least one of each, because many sites require it.
 const UPPERCASE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
@@ -11,6 +9,18 @@ const CLASSES = [UPPERCASE, LOWERCASE, DIGITS, SYMBOLS];
 
 export const MIN_PASSWORD_LENGTH = CLASSES.length;
 export const DEFAULT_PASSWORD_LENGTH = 20;
+
+function randomInt(max: number): number {
+  // Drop the last, incomplete block of values, or low results would come up more often.
+  const limit = 2 ** 32 - (2 ** 32 % max);
+  const buffer = new Uint32Array(1);
+
+  do {
+    crypto.getRandomValues(buffer);
+  } while ((buffer[0] as number) >= limit);
+
+  return (buffer[0] as number) % max;
+}
 
 function pick(alphabet: string): string {
   return alphabet[randomInt(alphabet.length)] as string;

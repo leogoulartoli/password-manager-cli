@@ -1,8 +1,16 @@
-import { getSupabase } from "../config/supabase";
-import { decrypt, encrypt } from "../crypto/cipher";
-import type { PasswordRow, VaultEntry } from "../types/database.types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { decrypt, encrypt } from "./crypto/cipher";
+import type { VaultKey } from "./crypto/keys";
+import type { PasswordRow, VaultEntry } from "./types";
 
 const UNIQUE_VIOLATION = "23505";
+
+export class DuplicateEntryError extends Error {
+  constructor(service: string) {
+    super(`An entry for "${service}" already exists.`);
+    this.name = "DuplicateEntryError";
+  }
+}
 
 // Stops a record from being moved to another user or service.
 function contextFor(userId: string, service: string): string {
@@ -11,37 +19,33 @@ function contextFor(userId: string, service: string): string {
 
 // Supabase returns database errors as plain objects, so rethrow them as real Errors.
 export class PasswordService {
-  static async add(
+  constructor(private readonly supabase: SupabaseClient) {}
+
+  async add(
     userId: string,
-    vaultKey: Buffer,
+    vaultKey: VaultKey,
     service: string,
     username: string,
     password: string
   ): Promise<VaultEntry> {
-    const { data, error } = await getSupabase()
+    const { data, error } = await this.supabase
       .from("passwords")
       .insert({
         user_id: userId,
         service,
         username,
-        encrypted_password: encrypt(password, vaultKey, contextFor(userId, service)),
+        encrypted_password: await encrypt(password, vaultKey, contextFor(userId, service)),
       })
       .select()
       .single<PasswordRow>();
 
-    if (error?.code === UNIQUE_VIOLATION) {
-      throw new Error(`An entry for "${service}" already exists. Use \`update\` to change it.`);
-    }
+    if (error?.code === UNIQUE_VIOLATION) throw new DuplicateEntryError(service);
     if (error) throw new Error(error.message);
     return toEntry(data, vaultKey, userId, service);
   }
 
-  static async get(
-    userId: string,
-    vaultKey: Buffer,
-    service: string
-  ): Promise<VaultEntry | null> {
-    const { data, error } = await getSupabase()
+  async get(userId: string, vaultKey: VaultKey, service: string): Promise<VaultEntry | null> {
+    const { data, error } = await this.supabase
       .from("passwords")
       .select()
       .eq("user_id", userId)
@@ -52,8 +56,8 @@ export class PasswordService {
     return data ? toEntry(data, vaultKey, userId, service) : null;
   }
 
-  static async list(userId: string): Promise<Omit<PasswordRow, "encrypted_password">[]> {
-    const { data, error } = await getSupabase()
+  async list(userId: string): Promise<Omit<PasswordRow, "encrypted_password">[]> {
+    const { data, error } = await this.supabase
       .from("passwords")
       .select("id, user_id, service, username, created_at, updated_at")
       .eq("user_id", userId)
@@ -63,16 +67,16 @@ export class PasswordService {
     return data ?? [];
   }
 
-  static async update(
+  async update(
     userId: string,
-    vaultKey: Buffer,
+    vaultKey: VaultKey,
     service: string,
     newPassword: string
   ): Promise<VaultEntry | null> {
-    const { data, error } = await getSupabase()
+    const { data, error } = await this.supabase
       .from("passwords")
       .update({
-        encrypted_password: encrypt(newPassword, vaultKey, contextFor(userId, service)),
+        encrypted_password: await encrypt(newPassword, vaultKey, contextFor(userId, service)),
         updated_at: new Date().toISOString(),
       })
       .eq("user_id", userId)
@@ -84,8 +88,8 @@ export class PasswordService {
     return data ? toEntry(data, vaultKey, userId, service) : null;
   }
 
-  static async remove(userId: string, service: string): Promise<number> {
-    const { data, error } = await getSupabase()
+  async remove(userId: string, service: string): Promise<number> {
+    const { data, error } = await this.supabase
       .from("passwords")
       .delete()
       .eq("user_id", userId)
@@ -98,17 +102,17 @@ export class PasswordService {
 }
 
 // Use the requested service, because the server could change the one in the row.
-function toEntry(
+async function toEntry(
   row: PasswordRow,
-  vaultKey: Buffer,
+  vaultKey: VaultKey,
   userId: string,
   service: string
-): VaultEntry {
+): Promise<VaultEntry> {
   return {
     id: row.id,
     service,
     username: row.username,
-    password: decrypt(row.encrypted_password, vaultKey, contextFor(userId, service)),
+    password: await decrypt(row.encrypted_password, vaultKey, contextFor(userId, service)),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

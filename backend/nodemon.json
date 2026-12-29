@@ -1,6 +1,6 @@
 {
-  "watch": ["internal"],
+  "watch": ["internal", "../packages/core/src"],
   "ext": "ts",
   "ignore": ["**/*.test.ts"],
-  "exec": "ts-node internal/index.ts"
+  "exec": "npm run -s build:core && ts-node internal/index.ts"
 }

@@ -9,6 +9,7 @@
     "node": ">=22"
   },
   "workspaces": [
+    "packages/core",
     "backend",
     "frontend"
   ],

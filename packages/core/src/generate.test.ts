@@ -1,8 +1,4 @@
-import {
-  DEFAULT_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
-  generatePassword,
-} from "./generate.util";
+import { DEFAULT_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, generatePassword } from "./generate";
 
 describe("generatePassword", () => {
   it("defaults to a sensible length", () => {
@@ -39,6 +35,19 @@ describe("generatePassword", () => {
     const spy = jest.spyOn(Math, "random");
     generatePassword(32);
     expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("skips random values that would make some characters more likely", () => {
+    const spy = jest.spyOn(crypto, "getRandomValues");
+    spy.mockImplementationOnce((buffer) => {
+      (buffer as Uint32Array)[0] = 2 ** 32 - 1; // in the incomplete last block for 26 letters
+      return buffer;
+    });
+
+    expect(generatePassword(MIN_PASSWORD_LENGTH)).toHaveLength(MIN_PASSWORD_LENGTH);
+    // Four characters and three shuffle steps, plus one retry.
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(8);
     spy.mockRestore();
   });
 

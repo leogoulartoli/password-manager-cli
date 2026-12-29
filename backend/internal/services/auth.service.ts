@@ -1,6 +1,6 @@
 import type { AuthError, User } from "@supabase/supabase-js";
+import { deriveCredentials, importVaultKey, type VaultKey } from "@password-manager/core";
 import { getSupabase } from "../config/supabase";
-import { deriveCredentials } from "../crypto/keys";
 import { SessionManager } from "../utils/session.util";
 
 const REFRESH_THRESHOLD_SECONDS = 60;
@@ -14,7 +14,7 @@ export class NotAuthenticatedError extends Error {
 
 export interface ActiveSession {
   user: User;
-  vaultKey: Buffer;
+  vaultKey: VaultKey;
 }
 
 // Log out only if Supabase rejects the session, not if it is unreachable or busy.
@@ -28,7 +28,7 @@ function sessionFailure(error: AuthError | null, message: string): Error {
 
 export class AuthService {
   static async signUp(email: string, masterPassword: string): Promise<void> {
-    const { authSecret } = deriveCredentials(masterPassword, email);
+    const { authSecret } = await deriveCredentials(masterPassword, email);
 
     const { data, error } = await getSupabase().auth.signUp({ email, password: authSecret });
     if (error) throw error;
@@ -40,7 +40,7 @@ export class AuthService {
   }
 
   static async signIn(email: string, masterPassword: string): Promise<void> {
-    const { authSecret, vaultKey } = deriveCredentials(masterPassword, email);
+    const { authSecret, vaultKey } = await deriveCredentials(masterPassword, email);
 
     const { data, error } = await getSupabase().auth.signInWithPassword({
       email,
@@ -51,7 +51,7 @@ export class AuthService {
 
     SessionManager.save({
       supabase: data.session,
-      vaultKey: vaultKey.toString("base64"),
+      vaultKey: Buffer.from(vaultKey).toString("base64"),
       email,
     });
   }
@@ -85,7 +85,7 @@ export class AuthService {
 
     return {
       user: data.user,
-      vaultKey: Buffer.from(stored.vaultKey, "base64"),
+      vaultKey: await importVaultKey(new Uint8Array(Buffer.from(stored.vaultKey, "base64"))),
     };
   }
 
