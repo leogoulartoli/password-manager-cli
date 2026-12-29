@@ -1,0 +1,6 @@
+{
+  "watch": ["internal"],
+  "ext": "ts",
+  "ignore": ["**/*.test.ts"],
+  "exec": "ts-node internal/index.ts"
+}
