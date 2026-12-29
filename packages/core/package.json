@@ -10,7 +10,6 @@
     "node": ">=22"
   },
   "scripts": {
-    "prepare": "npm run build",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
     "test": "jest",

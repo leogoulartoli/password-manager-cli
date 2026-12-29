@@ -13,12 +13,19 @@
     "node": ">=22"
   },
   "scripts": {
+    "build:core": "tsc -p ../packages/core/tsconfig.build.json",
+    "prestart": "npm run -s build:core",
     "start": "ts-node internal/index.ts",
     "dev": "nodemon",
+    "prebuild": "npm run -s build:core",
     "build": "tsc -p tsconfig.build.json",
+    "pretypecheck": "npm run -s build:core",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run -s build:core",
     "test": "jest",
+    "pretest:watch": "npm run -s build:core",
     "test:watch": "jest --watch",
+    "prelint": "npm run -s build:core",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
@@ -26,7 +33,7 @@
   "license": "MIT",
   "dependencies": {
     "@inquirer/prompts": "^5.4.0",
-    "@password-manager/core": "2.0.0",
+    "@password-manager/core": "file:../packages/core",
     "@supabase/supabase-js": "^2.47.7",
     "commander": "^12.1.0",
     "dotenv": "^16.4.7"

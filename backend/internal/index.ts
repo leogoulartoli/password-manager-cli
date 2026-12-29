@@ -21,7 +21,12 @@ program
   .description("Password Manager CLI")
   .version("2.0.0")
   .showHelpAfterError()
-  .allowExcessArguments(false); // only applies to commands added after this
+  .allowExcessArguments(false) // only applies to commands added after this
+  .hook("preAction", (_program, command) => {
+    // Node 18 has no global `crypto`. Logout works without it, and must always be possible.
+    if (globalThis.crypto || command.name() === "logout") return;
+    throw new Error(`This tool needs Node.js 22 or newer, but this is ${process.version}.`);
+  });
 
 program
   .command("signup")

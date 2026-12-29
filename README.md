@@ -164,8 +164,9 @@ npm run dev:cli    # nodemon against backend/internal
 
 CI runs all of the above on every push and pull request.
 
-The CLI uses the compiled copy of `packages/core`. `npm install` and the commands above
-build it, but after editing it, run `npm run build:core` before `npm run cli`.
+The CLI uses the compiled copy of `packages/core`. The scripts in `backend/` build it first,
+so `npm run cli` always runs the current code. If you linked `pass-manager`, run
+`npm run build -w backend` after pulling changes.
 
 ## Security notes
 
