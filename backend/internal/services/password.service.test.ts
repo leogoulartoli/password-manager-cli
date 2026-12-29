@@ -13,11 +13,7 @@ const vaultKey = randomBytes(32);
 const userId = "user-1";
 const githubContext = JSON.stringify([userId, "github"]);
 
-/**
- * Supabase query builders are chainable and awaitable. This records every call
- * in the chain and resolves to a canned result, so the assertions can check
- * what the service sends without standing a database up.
- */
+// Fake Supabase query that records each call and returns `result`.
 function stubChain(result: { data: unknown; error: unknown }) {
   const calls: Array<{ method: string; args: unknown[] }> = [];
 
@@ -73,7 +69,7 @@ describe("PasswordService.add", () => {
   });
 
   it("surfaces database errors", async () => {
-    // A plain object, because that is what Supabase returns.
+    // Supabase returns a plain object, not an Error.
     stubChain({ data: null, error: { code: "42501", message: "permission denied" } });
 
     await expect(

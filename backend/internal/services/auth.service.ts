@@ -17,10 +17,7 @@ export interface ActiveSession {
   vaultKey: Buffer;
 }
 
-/**
- * Only a 4xx says the session itself is bad. An outage, a rate limit or being
- * offline says nothing about it, so those must not log the user out.
- */
+// Log out only if Supabase rejects the session, not if it is unreachable or busy.
 function sessionFailure(error: AuthError | null, message: string): Error {
   const status = error?.status ?? 0;
   if (error && (status < 400 || status >= 500 || status === 429)) return error;
@@ -36,7 +33,7 @@ export class AuthService {
     const { data, error } = await getSupabase().auth.signUp({ email, password: authSecret });
     if (error) throw error;
 
-    // Supabase hides an existing account behind a fake user with no identities.
+    // For an existing email, Supabase returns a user with no identities, not an error.
     if (data.user?.identities?.length === 0) {
       throw new Error("This email may already be registered. Try `pass-manager login`.");
     }
@@ -59,7 +56,6 @@ export class AuthService {
     });
   }
 
-  /** Throws rather than returning a falsy user, so callers cannot skip the check. */
   static async requireSession(): Promise<ActiveSession> {
     const stored = SessionManager.get();
     if (!stored) throw new NotAuthenticatedError();
@@ -100,10 +96,9 @@ export class AuthService {
       try {
         const { auth } = getSupabase();
         await auth.setSession(stored.supabase);
-        await auth.signOut({ scope: "local" }); // the default ends every device's session
+        await auth.signOut({ scope: "local" }); // the default logs out every device
       } catch {
-        // A failure here only means the server-side token outlives the local
-        // one; clearing local state is what actually logs this machine out.
+        // Log out locally even if Supabase cannot be reached.
       }
     }
 

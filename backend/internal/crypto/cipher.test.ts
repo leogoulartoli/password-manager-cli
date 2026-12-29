@@ -19,7 +19,7 @@ describe("cipher", () => {
   );
 
   it("produces a different record each time for the same input", () => {
-    // Identical output would mean the IV was fixed, which breaks key reuse.
+    // Two equal records would mean the IV was reused, which is unsafe.
     const records = new Set(Array.from({ length: 50 }, () => encrypt("same", key, context)));
     expect(records.size).toBe(50);
   });

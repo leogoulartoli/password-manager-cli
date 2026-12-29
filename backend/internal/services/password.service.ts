@@ -2,22 +2,14 @@ import { getSupabase } from "../config/supabase";
 import { decrypt, encrypt } from "../crypto/cipher";
 import type { PasswordRow, VaultEntry } from "../types/database.types";
 
-const UNIQUE_VIOLATION = "23505"; // Postgres error code
+const UNIQUE_VIOLATION = "23505";
 
-/** Ties a record to its owner and service, so it cannot be moved to another entry. */
+// Stops a record from being moved to another user or service.
 function contextFor(userId: string, service: string): string {
   return JSON.stringify([userId, service]);
 }
 
-/**
- * The vault key is passed in rather than read from module state, so nothing
- * here can run without the master password having been derived first. Row
- * ownership is enforced by row-level security (see supabase/migrations); the
- * user_id filters only keep single-row lookups unambiguous.
- *
- * Supabase returns database errors as plain objects, so they are rethrown as
- * real Errors here.
- */
+// Supabase returns database errors as plain objects, so rethrow them as real Errors.
 export class PasswordService {
   static async add(
     userId: string,
@@ -60,7 +52,6 @@ export class PasswordService {
     return data ? toEntry(data, vaultKey, userId, service) : null;
   }
 
-  /** Metadata only — listing never decrypts, so `list` cannot leak secrets. */
   static async list(userId: string): Promise<Omit<PasswordRow, "encrypted_password">[]> {
     const { data, error } = await getSupabase()
       .from("passwords")
@@ -93,7 +84,6 @@ export class PasswordService {
     return data ? toEntry(data, vaultKey, userId, service) : null;
   }
 
-  /** Returns how many rows were removed so callers can report a miss. */
   static async remove(userId: string, service: string): Promise<number> {
     const { data, error } = await getSupabase()
       .from("passwords")
@@ -107,7 +97,7 @@ export class PasswordService {
   }
 }
 
-/** Takes the service that was asked for, not the row's, which the server could change. */
+// Use the requested service, because the server could change the one in the row.
 function toEntry(
   row: PasswordRow,
   vaultKey: Buffer,

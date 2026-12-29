@@ -13,9 +13,7 @@ program
   .description("Password Manager CLI")
   .version("1.0.0")
   .showHelpAfterError()
-  .allowExcessArguments(false); // inherited by every command below
-
-/* ---------------------------------------------------------------- account */
+  .allowExcessArguments(false); // only applies to commands added after this
 
 program
   .command("signup")
@@ -77,10 +75,8 @@ program
     console.log(`Session file: ${SessionManager.path}`);
   });
 
-/* ------------------------------------------------------------------ vault */
-
 function chooseSecret(supplied?: string): string {
-  // An unset shell variable arrives as "" and would wipe the stored password.
+  // An unset shell variable arrives as "" and would overwrite the saved password.
   if (supplied === "") throw new Error("The password must not be empty");
   return supplied ?? generatePassword();
 }
@@ -99,7 +95,6 @@ program
 
     console.log(`Saved ${username}@${service}.`);
     if (!supplied) {
-      // Nothing else ever shows this unprompted, so it has to be printed now.
       console.log(`Generated password: ${secret}`);
     }
   });
@@ -181,8 +176,6 @@ program
     console.log(`Deleted ${service}.`);
   });
 
-/* ----------------------------------------------------------------- offline */
-
 program
   .command("generate")
   .description("Generate a password without storing it")
@@ -192,14 +185,11 @@ program
     if (!Number.isInteger(parsed)) {
       throw new Error(`Invalid length "${length}"`);
     }
-    // Only the password, so the output stays pipeable.
     console.log(generatePassword(parsed));
   });
 
-/* -------------------------------------------------------------------- run */
-
 program.parseAsync(process.argv).catch((error: unknown) => {
-  // Ctrl-C at a prompt is a normal way to bail out, not an error worth a stack.
+  // Pressing Ctrl-C at a prompt is not an error.
   if (error instanceof Error && error.name === "ExitPromptError") {
     process.exit(130);
   }

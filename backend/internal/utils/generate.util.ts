@@ -1,7 +1,6 @@
 import { randomInt } from "node:crypto";
 
-// Kept separate so every generated password contains at least one of each;
-// many sites reject passwords that don't.
+// Every password gets at least one of each, because many sites require it.
 const UPPERCASE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
 const DIGITS = "0123456789";
@@ -14,11 +13,10 @@ export const MIN_PASSWORD_LENGTH = CLASSES.length;
 export const DEFAULT_PASSWORD_LENGTH = 20;
 
 function pick(alphabet: string): string {
-  // randomInt draws from the OS CSPRNG and rejects modulo-biased samples.
   return alphabet[randomInt(alphabet.length)] as string;
 }
 
-/** Without this the guaranteed classes would always sit in the first four slots. */
+// Without this, the first four characters would always be the same types in order.
 function shuffle(characters: string[]): string[] {
   for (let i = characters.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);

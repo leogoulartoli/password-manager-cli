@@ -2,8 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 
-// Walks up from this file rather than using dotenv's default, which resolves
-// against process.cwd() and so breaks when the CLI runs from anywhere but backend/.
+// dotenv only looks in the current folder, so search upward from this file instead.
 function loadDotenv(): void {
   let dir = __dirname;
 
@@ -33,7 +32,7 @@ function required(name: string): string {
   return value;
 }
 
-// Getters, not eager reads: `generate` and `--help` must work unconfigured.
+// Read only when used, so `generate` and `--help` work without a .env file.
 export const env = {
   get supabaseUrl(): string {
     return required("SUPABASE_URL");

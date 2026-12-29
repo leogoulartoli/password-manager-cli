@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe("AuthService.requireSession", () => {
-  // 0 is what supabase-js reports when the network is unreachable.
+  // 0 means the network is unreachable.
   it.each([0, 429, 500, 503])(
     "keeps the session on a temporary failure (%i)",
     async (status) => {

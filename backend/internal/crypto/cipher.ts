@@ -1,15 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-/**
- * AES-256-GCM authenticates as well as encrypts, so a tampered ciphertext
- * fails to decrypt rather than returning plausible garbage. Records carry a
- * version prefix so the format can change without a flag day.
- */
-
 const ALGORITHM = "aes-256-gcm";
 const VERSION = "v1";
-const IV_LENGTH = 12; // 96 bits, the size GCM is specified for
-const TAG_LENGTH = 16; // set explicitly, or Node also accepts tags cut to 4 bytes
+const IV_LENGTH = 12; // standard size for GCM
+const TAG_LENGTH = 16; // without this, Node also accepts shorter, weaker tags
 const KEY_LENGTH = 32;
 
 export class DecryptionError extends Error {
@@ -25,12 +19,7 @@ function assertKey(key: Buffer): void {
   }
 }
 
-/**
- * Returns `v1.<iv>.<tag>.<ciphertext>`. A fresh IV per call makes key reuse safe.
- *
- * `context` says where the record belongs. It is authenticated but not stored,
- * so decrypting with a different context fails, as it would for a wrong key.
- */
+/** `context` says where the record belongs. Decrypting with a different one fails. */
 export function encrypt(plaintext: string, key: Buffer, context: string): string {
   assertKey(key);
 
@@ -71,7 +60,6 @@ export function decrypt(record: string, key: Buffer, context: string): string {
       decipher.final(),
     ]).toString("utf8");
   } catch {
-    // Not distinguishing a wrong key from a tampered record is deliberate.
     throw new DecryptionError(
       "Could not decrypt entry: wrong vault key or the record has been modified"
     );

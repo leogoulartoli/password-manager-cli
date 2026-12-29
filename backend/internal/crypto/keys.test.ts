@@ -1,6 +1,6 @@
 import { deriveAuthSecret, deriveCredentials, deriveMasterKey, deriveVaultKey } from "./keys";
 
-// scrypt is deliberately slow; a handful of derivations still needs headroom.
+// scrypt is slow on purpose.
 jest.setTimeout(30_000);
 
 const email = "user@example.com";
@@ -33,8 +33,6 @@ describe("key derivation", () => {
   });
 
   it("keeps the auth secret and the vault key independent", () => {
-    // The server sees the auth secret; deriving the vault key from it would
-    // collapse the whole zero-knowledge property.
     const masterKey = deriveMasterKey(master, email);
     const authSecret = Buffer.from(deriveAuthSecret(masterKey), "base64");
 
@@ -44,7 +42,7 @@ describe("key derivation", () => {
   it("emits an auth secret Supabase will accept", () => {
     const authSecret = deriveAuthSecret(deriveMasterKey(master, email));
 
-    // bcrypt silently truncates past 72 bytes.
+    // bcrypt, which Supabase uses, ignores everything after 72 bytes.
     expect(Buffer.byteLength(authSecret)).toBeLessThanOrEqual(72);
     expect(authSecret).not.toContain(master);
   });

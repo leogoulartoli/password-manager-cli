@@ -4,9 +4,6 @@ import path from "node:path";
 import type { Session } from "@supabase/supabase-js";
 import type { StoredSession } from "./session.util";
 
-// Real temp directory rather than a mocked fs, so the mode assertions actually
-// prove the session is written 0600.
-
 let mockHome = "";
 
 jest.mock("node:os", () => ({
@@ -14,8 +11,7 @@ jest.mock("node:os", () => ({
   homedir: () => mockHome,
 }));
 
-// Required lazily, because the session paths are resolved at module load and
-// need the mocked home directory to already be in place.
+// Loaded after the home folder is mocked, because the paths are set on import.
 let SessionManager: typeof import("./session.util").SessionManager;
 
 const stored: StoredSession = {

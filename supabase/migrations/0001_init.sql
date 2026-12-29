@@ -1,25 +1,20 @@
--- Passwords are stored as ciphertext only. Encryption happens on the client
--- with a key derived from the user's master password, so nobody who dumps this
--- table can read them, including whoever runs the database. The service and
--- username columns are plaintext.
+-- Passwords are encrypted before they get here. Service and username are not.
 
 create table if not exists public.passwords (
     id                 uuid primary key default gen_random_uuid(),
     user_id            uuid not null references auth.users (id) on delete cascade,
     service            text not null check (length(service) between 1 and 255),
     username           text not null check (length(username) between 1 and 255),
-    -- Format: v1.<iv>.<tag>.<ciphertext>, all base64url. See crypto/cipher.ts.
+    -- Format: v1.<iv>.<tag>.<ciphertext>
     encrypted_password text not null,
     created_at         timestamptz not null default now(),
     updated_at         timestamptz not null default now()
 );
 
--- One entry per service per user, which is what `get <service>` assumes. Kept
--- outside `create table` so that it also applies to a table that already exists.
+-- Kept outside `create table` so it also applies to a table that already exists.
 create unique index if not exists passwords_user_service_idx
     on public.passwords (user_id, service);
 
--- Keep updated_at honest even if a client forgets to set it.
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
@@ -36,20 +31,13 @@ create trigger passwords_touch_updated_at
     for each row
     execute function public.touch_updated_at();
 
--- The CLI ships the anon key, so these policies are the only thing preventing
--- one authenticated user from reading another's rows. Without them the vault
--- is world-readable to anyone who signs up.
-
+-- The anon key is public, so only these policies keep users out of each other's rows.
 alter table public.passwords enable row level security;
 
--- Policies only filter rows. The role also needs access to the table itself,
--- which Supabase no longer grants to new tables by default.
+-- Policies only filter rows. Supabase no longer gives access to new tables by default.
 grant select, insert, update, delete on public.passwords to authenticated;
 
--- FORCE also subjects the table owner to these policies. auth.uid() is null in
--- the dashboard SQL editor, so after this even the project owner cannot select
--- from this table there. That is the intended posture -- the rows are ciphertext
--- and nobody, including you, should be reading them out of band.
+-- Apply the policies to the table owner too.
 alter table public.passwords force row level security;
 
 drop policy if exists "passwords are selectable by owner" on public.passwords;
