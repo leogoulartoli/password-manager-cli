@@ -92,4 +92,15 @@ describe("cipher", () => {
       /32 bytes/
     );
   });
+
+  // Existing vaults hold records like this one, so it must always decrypt.
+  it("decrypts a record written by version 2.0.0", () => {
+    const vaultKey = Buffer.from(
+      "f9695db07156f1891646ef7904af479f1c2436efbabc09387acdf0d4628a125c",
+      "hex"
+    );
+    const record = "v1.LGtmWmec6clR7St_.dFuht0S7MC1_ZC6VnkfTCw.w95zMAGyYsUWDkmpHQ";
+
+    expect(decrypt(record, vaultKey, JSON.stringify(["user-1", "github"]))).toBe("hünter2 🔐");
+  });
 });
