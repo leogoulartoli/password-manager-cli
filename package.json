@@ -9,16 +9,22 @@
     "node": ">=22"
   },
   "workspaces": [
+    "packages/core",
     "backend",
     "frontend"
   ],
   "scripts": {
     "cli": "npm run start -w backend --",
+    "predev:cli": "npm run build:core",
     "dev:cli": "npm run dev -w backend",
     "dev:web": "npm run dev -w frontend",
+    "build:core": "npm run build -w packages/core",
     "build": "npm run build --workspaces --if-present",
+    "pretypecheck": "npm run build:core",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "pretest": "npm run build:core",
     "test": "npm run test --workspaces --if-present",
+    "prelint": "npm run build:core",
     "lint": "npm run lint --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

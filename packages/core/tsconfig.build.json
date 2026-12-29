@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Leaves out the Node types, so using Buffer or node:crypto here is a build error.
+    "types": []
+  },
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+}

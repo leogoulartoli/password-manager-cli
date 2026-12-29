@@ -44,13 +44,16 @@ is no reset, because there is no copy of the key anywhere but your machine.
 
 ```
 .
+├── packages/core/               # shared by the CLI and the web UI, no Node-only APIs
+│   └── src/
+│       ├── crypto/              # key derivation and authenticated encryption
+│       ├── password.service.ts  # vault operations
+│       └── generate.ts          # password generation
 ├── backend/                     # the CLI
 │   ├── internal/
 │   │   ├── config/              # env loading, Supabase client
-│   │   ├── crypto/              # key derivation and authenticated encryption
-│   │   ├── services/            # auth and vault operations
-│   │   ├── types/               # row and entry types
-│   │   ├── utils/               # password generation, session storage
+│   │   ├── services/            # login, logout and session checks
+│   │   ├── utils/               # session storage
 │   │   └── index.ts             # command definitions
 │   └── ...
 ├── frontend/                    # Next.js web UI — scaffold only, not yet implemented
@@ -160,6 +163,9 @@ npm run dev:cli    # nodemon against backend/internal
 ```
 
 CI runs all of the above on every push and pull request.
+
+The CLI uses the compiled copy of `packages/core`. `npm install` and the commands above
+build it, but after editing it, run `npm run build:core` before `npm run cli`.
 
 ## Security notes
 

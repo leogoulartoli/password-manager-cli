@@ -1,12 +1,20 @@
 #!/usr/bin/env node
 import { confirm, password as passwordPrompt } from "@inquirer/prompts";
+import {
+  DEFAULT_PASSWORD_LENGTH,
+  DuplicateEntryError,
+  PasswordService,
+  generatePassword,
+} from "@password-manager/core";
 import { Command } from "commander";
+import { getSupabase } from "./config/supabase";
 import { AuthService } from "./services/auth.service";
-import { PasswordService } from "./services/password.service";
-import { DEFAULT_PASSWORD_LENGTH, generatePassword } from "./utils/generate.util";
 import { SessionManager } from "./utils/session.util";
 
 const program = new Command();
+
+// Created on use, so `generate` and `--help` work without a .env file.
+const passwords = () => new PasswordService(getSupabase());
 
 program
   .name("pass-manager")
@@ -91,7 +99,12 @@ program
     const { user, vaultKey } = await AuthService.requireSession();
 
     const secret = chooseSecret(supplied);
-    await PasswordService.add(user.id, vaultKey, service, username, secret);
+    try {
+      await passwords().add(user.id, vaultKey, service, username, secret);
+    } catch (error) {
+      if (!(error instanceof DuplicateEntryError)) throw error;
+      throw new Error(`${error.message} Use \`update\` to change it.`);
+    }
 
     console.log(`Saved ${username}@${service}.`);
     if (!supplied) {
@@ -106,7 +119,7 @@ program
   .action(async (service: string) => {
     const { user, vaultKey } = await AuthService.requireSession();
 
-    const entry = await PasswordService.get(user.id, vaultKey, service);
+    const entry = await passwords().get(user.id, vaultKey, service);
     if (!entry) throw new Error(`No entry found for "${service}"`);
 
     console.log(entry.password);
@@ -118,7 +131,7 @@ program
   .action(async () => {
     const { user } = await AuthService.requireSession();
 
-    const entries = await PasswordService.list(user.id);
+    const entries = await passwords().list(user.id);
     if (entries.length === 0) {
       console.log("No entries yet. Add one with `pass-manager add <service> <username>`.");
       return;
@@ -142,7 +155,7 @@ program
     const { user, vaultKey } = await AuthService.requireSession();
 
     const secret = chooseSecret(supplied);
-    const entry = await PasswordService.update(user.id, vaultKey, service, secret);
+    const entry = await passwords().update(user.id, vaultKey, service, secret);
     if (!entry) throw new Error(`No entry found for "${service}"`);
 
     console.log(`Updated ${service}.`);
@@ -170,7 +183,7 @@ program
       }
     }
 
-    const removed = await PasswordService.remove(user.id, service);
+    const removed = await passwords().remove(user.id, service);
     if (removed === 0) throw new Error(`No entry found for "${service}"`);
 
     console.log(`Deleted ${service}.`);
