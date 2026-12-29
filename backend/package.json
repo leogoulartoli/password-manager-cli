@@ -1,6 +1,6 @@
 {
   "name": "password-manager-cli",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Zero-knowledge password manager with a CLI interface",
   "main": "dist/internal/index.js",
   "bin": {

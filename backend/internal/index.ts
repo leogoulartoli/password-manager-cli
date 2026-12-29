@@ -11,7 +11,7 @@ const program = new Command();
 program
   .name("pass-manager")
   .description("Password Manager CLI")
-  .version("1.0.0")
+  .version("2.0.0")
   .showHelpAfterError()
   .allowExcessArguments(false); // only applies to commands added after this
 
