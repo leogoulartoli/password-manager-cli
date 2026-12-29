@@ -12,7 +12,8 @@ program
   .name("pass-manager")
   .description("Password Manager CLI")
   .version("1.0.0")
-  .showHelpAfterError();
+  .showHelpAfterError()
+  .allowExcessArguments(false); // inherited by every command below
 
 /* ---------------------------------------------------------------- account */
 
@@ -78,6 +79,12 @@ program
 
 /* ------------------------------------------------------------------ vault */
 
+function chooseSecret(supplied?: string): string {
+  // An unset shell variable arrives as "" and would wipe the stored password.
+  if (supplied === "") throw new Error("The password must not be empty");
+  return supplied ?? generatePassword();
+}
+
 program
   .command("add")
   .description("Add a new password (generates one when omitted)")
@@ -87,7 +94,7 @@ program
   .action(async (service: string, username: string, supplied?: string) => {
     const { user, vaultKey } = await AuthService.requireSession();
 
-    const secret = supplied ?? generatePassword();
+    const secret = chooseSecret(supplied);
     await PasswordService.add(user.id, vaultKey, service, username, secret);
 
     console.log(`Saved ${username}@${service}.`);
@@ -139,7 +146,7 @@ program
   .action(async (service: string, supplied?: string) => {
     const { user, vaultKey } = await AuthService.requireSession();
 
-    const secret = supplied ?? generatePassword();
+    const secret = chooseSecret(supplied);
     const entry = await PasswordService.update(user.id, vaultKey, service, secret);
     if (!entry) throw new Error(`No entry found for "${service}"`);
 

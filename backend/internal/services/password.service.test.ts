@@ -11,6 +11,7 @@ import { PasswordService } from "./password.service";
 
 const vaultKey = randomBytes(32);
 const userId = "user-1";
+const githubContext = JSON.stringify([userId, "github"]);
 
 /**
  * Supabase query builders are chainable and awaitable. This records every call
@@ -67,27 +68,47 @@ describe("PasswordService.add", () => {
       { encrypted_password: string; user_id: string },
     ];
     expect(payload.encrypted_password).not.toContain("hunter2");
-    expect(decrypt(payload.encrypted_password, vaultKey)).toBe("hunter2");
+    expect(decrypt(payload.encrypted_password, vaultKey, githubContext)).toBe("hunter2");
     expect(payload.user_id).toBe(userId);
   });
 
   it("surfaces database errors", async () => {
-    stubChain({ data: null, error: new Error("insert failed") });
+    // A plain object, because that is what Supabase returns.
+    stubChain({ data: null, error: { code: "42501", message: "permission denied" } });
 
     await expect(
       PasswordService.add(userId, vaultKey, "github", "leo", "hunter2")
-    ).rejects.toThrow("insert failed");
+    ).rejects.toThrow(new Error("permission denied"));
+  });
+
+  it("explains a duplicate service", async () => {
+    stubChain({ data: null, error: { code: "23505", message: "duplicate key value" } });
+
+    await expect(
+      PasswordService.add(userId, vaultKey, "github", "leo", "hunter2")
+    ).rejects.toThrow(/"github" already exists/);
   });
 });
 
 describe("PasswordService.get", () => {
   it("returns the decrypted entry", async () => {
     const { encrypt } = await import("../crypto/cipher");
-    stubChain({ data: row(encrypt("hunter2", vaultKey)), error: null });
+    stubChain({ data: row(encrypt("hunter2", vaultKey, githubContext)), error: null });
 
     const entry = await PasswordService.get(userId, vaultKey, "github");
 
     expect(entry).toMatchObject({ service: "github", username: "leo", password: "hunter2" });
+  });
+
+  it("rejects another entry's record, even if the server relabels the row", async () => {
+    const { encrypt } = await import("../crypto/cipher");
+    const bank = encrypt("bank-secret", vaultKey, JSON.stringify([userId, "bank"]));
+
+    stubChain({ data: row(bank), error: null });
+    await expect(PasswordService.get(userId, vaultKey, "github")).rejects.toThrow(/modified/);
+
+    stubChain({ data: { ...row(bank), service: "bank" }, error: null });
+    await expect(PasswordService.get(userId, vaultKey, "github")).rejects.toThrow(/modified/);
   });
 
   it("returns null when nothing matches", async () => {
@@ -129,7 +150,7 @@ describe("PasswordService.update", () => {
     const [payload] = chain.argsFor("update") as [
       { encrypted_password: string; updated_at: string },
     ];
-    expect(decrypt(payload.encrypted_password, vaultKey)).toBe("newpass");
+    expect(decrypt(payload.encrypted_password, vaultKey, githubContext)).toBe("newpass");
     expect(payload.updated_at).toBeDefined();
   });
 

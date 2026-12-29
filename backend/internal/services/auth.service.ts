@@ -1,4 +1,4 @@
-import type { User } from "@supabase/supabase-js";
+import type { AuthError, User } from "@supabase/supabase-js";
 import { getSupabase } from "../config/supabase";
 import { deriveCredentials } from "../crypto/keys";
 import { SessionManager } from "../utils/session.util";
@@ -17,12 +17,29 @@ export interface ActiveSession {
   vaultKey: Buffer;
 }
 
+/**
+ * Only a 4xx says the session itself is bad. An outage, a rate limit or being
+ * offline says nothing about it, so those must not log the user out.
+ */
+function sessionFailure(error: AuthError | null, message: string): Error {
+  const status = error?.status ?? 0;
+  if (error && (status < 400 || status >= 500 || status === 429)) return error;
+
+  SessionManager.clear();
+  return new NotAuthenticatedError(message);
+}
+
 export class AuthService {
   static async signUp(email: string, masterPassword: string): Promise<void> {
     const { authSecret } = deriveCredentials(masterPassword, email);
 
-    const { error } = await getSupabase().auth.signUp({ email, password: authSecret });
+    const { data, error } = await getSupabase().auth.signUp({ email, password: authSecret });
     if (error) throw error;
+
+    // Supabase hides an existing account behind a fake user with no identities.
+    if (data.user?.identities?.length === 0) {
+      throw new Error("This email may already be registered. Try `pass-manager login`.");
+    }
   }
 
   static async signIn(email: string, masterPassword: string): Promise<void> {
@@ -58,8 +75,7 @@ export class AuthService {
       });
 
       if (error || !data.session) {
-        SessionManager.clear();
-        throw new NotAuthenticatedError("Session expired. Please log in again.");
+        throw sessionFailure(error, "Session expired. Please log in again.");
       }
 
       session = data.session;
@@ -68,8 +84,7 @@ export class AuthService {
 
     const { data, error } = await getSupabase().auth.setSession(session);
     if (error || !data.user) {
-      SessionManager.clear();
-      throw new NotAuthenticatedError("Session is no longer valid. Please log in again.");
+      throw sessionFailure(error, "Session is no longer valid. Please log in again.");
     }
 
     return {
@@ -82,12 +97,14 @@ export class AuthService {
     const stored = SessionManager.get();
 
     if (stored) {
-      await getSupabase().auth.setSession(stored.supabase);
-      // A failure here only means the server-side token outlives the local
-      // one; clearing local state is what actually logs this machine out.
-      await getSupabase()
-        .auth.signOut()
-        .catch(() => undefined);
+      try {
+        const { auth } = getSupabase();
+        await auth.setSession(stored.supabase);
+        await auth.signOut({ scope: "local" }); // the default ends every device's session
+      } catch {
+        // A failure here only means the server-side token outlives the local
+        // one; clearing local state is what actually logs this machine out.
+      }
     }
 
     SessionManager.clear();

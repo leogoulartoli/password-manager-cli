@@ -39,7 +39,7 @@ const modeOf = (target: string) => fs.statSync(target).mode & 0o777;
 describe("SessionManager", () => {
   it("round-trips a session", () => {
     SessionManager.save(stored);
-    expect(SessionManager.get()).toEqual(stored);
+    expect(SessionManager.get()).toEqual({ ...stored, expiresAt: expect.any(Number) });
   });
 
   it("returns null when no session exists", () => {
@@ -64,13 +64,30 @@ describe("SessionManager", () => {
     expect(leftovers).toEqual([]);
   });
 
-  it("does not expose createdAt/expiresAt bookkeeping to callers", () => {
+  it("keeps the original expiry when an existing session is saved again", () => {
+    const expiresAt = Date.now() + 5_000;
+    SessionManager.save({ ...stored, expiresAt });
+    SessionManager.save(SessionManager.get() as StoredSession);
+    expect(SessionManager.get()?.expiresAt).toBe(expiresAt);
+  });
+
+  it("removes the temp file when saving fails", () => {
+    const dir = path.dirname(SessionManager.path);
+    fs.mkdirSync(SessionManager.path, { recursive: true }); // makes the rename fail
+
+    expect(() => SessionManager.save(stored)).toThrow();
+    expect(fs.readdirSync(dir)).toEqual([path.basename(SessionManager.path)]);
+
+    fs.rmdirSync(SessionManager.path);
+  });
+
+  it("discards a session file written by the first version", () => {
     SessionManager.save(stored);
-    expect(Object.keys(SessionManager.get() ?? {}).sort()).toEqual([
-      "email",
-      "supabase",
-      "vaultKey",
-    ]);
+    const legacy = { data: stored.supabase, createdAt: 1, expiresAt: Date.now() + 60_000 };
+    fs.writeFileSync(SessionManager.path, JSON.stringify(legacy));
+
+    expect(SessionManager.get()).toBeNull();
+    expect(fs.existsSync(SessionManager.path)).toBe(false);
   });
 
   it("discards an expired session and removes the file", () => {
@@ -100,5 +117,11 @@ describe("SessionManager", () => {
 
   it("does not throw when clearing with no session", () => {
     expect(() => SessionManager.clear()).not.toThrow();
+  });
+
+  it("throws when the session file cannot be deleted", () => {
+    fs.mkdirSync(SessionManager.path, { recursive: true });
+    expect(() => SessionManager.clear()).toThrow();
+    fs.rmdirSync(SessionManager.path);
   });
 });

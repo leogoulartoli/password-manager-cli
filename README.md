@@ -2,9 +2,9 @@
 
 A zero-knowledge password manager with a command-line interface, backed by Supabase.
 
-Your master password never leaves your machine. The server stores ciphertext and nothing
-else — a full database dump, together with the service credentials, still does not reveal a
-single stored password.
+Your master password never leaves your machine, and the server only ever stores your
+passwords as ciphertext — a full database dump, together with the service credentials, still
+does not reveal a single one. Service names and usernames are **not** encrypted.
 
 ## How it works
 
@@ -34,7 +34,8 @@ nothing about the other.
 
 Entries are sealed with AES-256-GCM under a fresh IV and stored as
 `v1.<iv>.<tag>.<ciphertext>`. GCM authenticates as well as encrypts, so a modified record
-fails to decrypt instead of returning plausible garbage.
+fails to decrypt instead of returning plausible garbage. Each record is also tied to its
+owner and service, so the server cannot pass off one entry's password as another's.
 
 **The consequence: if you forget your master password, your vault is unrecoverable.** There
 is no reset, because there is no copy of the key anywhere but your machine.
@@ -83,6 +84,17 @@ cp .env.example .env
 ```
 
 There is deliberately no encryption key to configure. Keys are derived per user.
+
+### Upgrading from the first version
+
+Accounts and entries from before the per-user keys do not carry over: the old version used
+your master password directly as the account password, and encrypted entries with one shared
+key. Save anything you still need first, because these steps delete it. Then:
+
+1. In the SQL editor, drop the old tables: `drop table public.passwords, public.users;`.
+   Check first that `public.users` belongs to this tool and not to another app.
+2. Under *Authentication → Users*, delete the old account.
+3. Run the migration above, then `signup` again.
 
 ## Usage
 
@@ -153,10 +165,11 @@ CI runs all of the above on every push and pull request.
 
 What this design does protect against:
 
-- **A breach of the database or the hosting provider.** Rows are ciphertext, and no key
+- **A breach of the database or the hosting provider.** Passwords are ciphertext, and no key
   capable of decrypting them exists server-side.
 - **A curious operator.** The same holds for whoever runs the service.
-- **Tampering with stored records.** GCM's authentication tag makes modification detectable.
+- **Tampering with stored passwords.** Changing a record, or moving it to another entry,
+  makes it fail to decrypt.
 - **Cross-account reads.** Row-level security scopes every query to `auth.uid()`.
 - **Offline guessing.** scrypt at N=2^15 makes each master-password guess expensive.
 
@@ -164,9 +177,12 @@ What it does not:
 
 - **A compromised client.** The vault key is cached in `~/.password-manager/session.json`
   (mode 0600, in a 0700 directory) so that commands don't re-prompt. Anyone who can read
-  that file as your user, while the session is live, can decrypt your vault. Run
-  `pass-manager logout` to remove it. Re-prompting for the master password on every command
-  would close this at a real cost in usability; that trade-off is deliberate.
+  that file as your user can decrypt your vault. After an hour the CLI stops accepting the
+  session, but the file is only deleted the next time you run a command, so run
+  `pass-manager logout` when you are done. Re-prompting for the master password on every
+  command would close this at a real cost in usability; that trade-off is deliberate.
+- **Metadata.** Whoever runs the database can see which services you use and under which
+  usernames, and could change a username without the CLI noticing.
 - **A malicious dependency.** Nothing here defends against a compromised npm package.
 - **Weak master passwords.** scrypt raises the cost of guessing; it does not fix a guessable
   password.

@@ -2,10 +2,11 @@ import { randomBytes } from "node:crypto";
 import { DecryptionError, decrypt, encrypt } from "./cipher";
 
 const key = randomBytes(32);
+const context = "user-1/github";
 
 describe("cipher", () => {
   it("round-trips a value", () => {
-    expect(decrypt(encrypt("correct horse battery staple", key), key)).toBe(
+    expect(decrypt(encrypt("correct horse battery staple", key, context), key, context)).toBe(
       "correct horse battery staple"
     );
   });
@@ -13,32 +14,48 @@ describe("cipher", () => {
   it.each(["", "ünïcödé ✅ 🔐", "a".repeat(10_000)])(
     "round-trips edge-case input (%#)",
     (plaintext) => {
-      expect(decrypt(encrypt(plaintext, key), key)).toBe(plaintext);
+      expect(decrypt(encrypt(plaintext, key, context), key, context)).toBe(plaintext);
     }
   );
 
   it("produces a different record each time for the same input", () => {
     // Identical output would mean the IV was fixed, which breaks key reuse.
-    const records = new Set(Array.from({ length: 50 }, () => encrypt("same", key)));
+    const records = new Set(Array.from({ length: 50 }, () => encrypt("same", key, context)));
     expect(records.size).toBe(50);
   });
 
   it("emits the versioned four-part format", () => {
-    expect(encrypt("x", key).split(".")).toHaveLength(4);
-    expect(encrypt("x", key).startsWith("v1.")).toBe(true);
+    expect(encrypt("x", key, context).split(".")).toHaveLength(4);
+    expect(encrypt("x", key, context).startsWith("v1.")).toBe(true);
   });
 
   it("does not leak the plaintext into the record", () => {
-    expect(encrypt("hunter2", key)).not.toContain("hunter2");
+    expect(encrypt("hunter2", key, context)).not.toContain("hunter2");
   });
 
   it("rejects the wrong key", () => {
-    const record = encrypt("secret", key);
-    expect(() => decrypt(record, randomBytes(32))).toThrow(DecryptionError);
+    const record = encrypt("secret", key, context);
+    expect(() => decrypt(record, randomBytes(32), context)).toThrow(DecryptionError);
+  });
+
+  it("rejects a record moved to another context", () => {
+    const record = encrypt("secret", key, context);
+    expect(() => decrypt(record, key, "user-1/forum")).toThrow(DecryptionError);
+  });
+
+  it("rejects a genuine auth tag that has been cut short", () => {
+    const [version, iv, tag, ciphertext] = encrypt("secret", key, context).split(".");
+    const short = Buffer.from(tag as string, "base64url")
+      .subarray(0, 4)
+      .toString("base64url");
+
+    expect(() => decrypt([version, iv, short, ciphertext].join("."), key, context)).toThrow(
+      DecryptionError
+    );
   });
 
   it("rejects a tampered ciphertext", () => {
-    const [version, iv, tag, ciphertext] = encrypt("secret", key).split(".") as [
+    const [version, iv, tag, ciphertext] = encrypt("secret", key, context).split(".") as [
       string,
       string,
       string,
@@ -49,14 +66,14 @@ describe("cipher", () => {
     flipped.writeUInt8(flipped.readUInt8(0) ^ 0xff, 0);
 
     const tampered = [version, iv, tag, flipped.toString("base64url")].join(".");
-    expect(() => decrypt(tampered, key)).toThrow(DecryptionError);
+    expect(() => decrypt(tampered, key, context)).toThrow(DecryptionError);
   });
 
   it("rejects a tampered auth tag", () => {
-    const [version, iv, , ciphertext] = encrypt("secret", key).split(".");
+    const [version, iv, , ciphertext] = encrypt("secret", key, context).split(".");
     const forged = randomBytes(16).toString("base64url");
 
-    expect(() => decrypt([version, iv, forged, ciphertext].join("."), key)).toThrow(
+    expect(() => decrypt([version, iv, forged, ciphertext].join("."), key, context)).toThrow(
       DecryptionError
     );
   });
@@ -66,11 +83,13 @@ describe("cipher", () => {
     ["wrong part count", "v1.aaa.bbb"],
     ["unsupported version", "v2.aaa.bbb.ccc"],
   ])("rejects %s", (_label, record) => {
-    expect(() => decrypt(record, key)).toThrow(DecryptionError);
+    expect(() => decrypt(record, key, context)).toThrow(DecryptionError);
   });
 
   it("refuses keys that are not 32 bytes", () => {
-    expect(() => encrypt("x", randomBytes(16))).toThrow(/32 bytes/);
-    expect(() => decrypt(encrypt("x", key), randomBytes(16))).toThrow(/32 bytes/);
+    expect(() => encrypt("x", randomBytes(16), context)).toThrow(/32 bytes/);
+    expect(() => decrypt(encrypt("x", key, context), randomBytes(16), context)).toThrow(
+      /32 bytes/
+    );
   });
 });

@@ -15,11 +15,8 @@ export interface StoredSession {
   /** Base64 vault key. Derived locally at login and never sent to the server. */
   vaultKey: string;
   email: string;
-}
-
-interface SessionFile extends StoredSession {
-  createdAt: number;
-  expiresAt: number;
+  /** Set at login. Pass it back when saving, so a token refresh cannot extend it. */
+  expiresAt?: number;
 }
 
 const SESSION_DIR = path.join(os.homedir(), ".password-manager");
@@ -34,18 +31,21 @@ export class SessionManager {
   static save(session: StoredSession): void {
     fs.mkdirSync(SESSION_DIR, { recursive: true, mode: DIR_MODE });
 
-    const now = Date.now();
-    const payload: SessionFile = {
+    const payload: StoredSession = {
       ...session,
-      createdAt: now,
-      expiresAt: now + SESSION_DURATION_MS,
+      expiresAt: session.expiresAt ?? Date.now() + SESSION_DURATION_MS,
     };
 
     // Temp file then rename, so the session is never briefly visible at
     // default permissions.
     const tmp = `${SESSION_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(payload), { encoding: "utf8", mode: FILE_MODE });
-    fs.renameSync(tmp, SESSION_FILE);
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(payload), { encoding: "utf8", mode: FILE_MODE });
+      fs.renameSync(tmp, SESSION_FILE);
+    } catch (error) {
+      fs.rmSync(tmp, { force: true }); // it holds the vault key
+      throw error;
+    }
   }
 
   static get(): StoredSession | null {
@@ -56,29 +56,28 @@ export class SessionManager {
       return null; // missing file is the normal logged-out state
     }
 
-    let session: SessionFile;
+    let session: Partial<StoredSession>;
     try {
-      session = JSON.parse(raw) as SessionFile;
+      session = JSON.parse(raw) as Partial<StoredSession>;
     } catch {
       this.clear();
       return null;
     }
 
-    if (!session.expiresAt || Date.now() > session.expiresAt) {
+    const { supabase, vaultKey, email, expiresAt } = session;
+
+    // Files written by older versions have no vault key, so they count as invalid.
+    if (!supabase || !vaultKey || !email || !expiresAt || Date.now() > expiresAt) {
       this.clear();
       return null;
     }
 
-    const { supabase, vaultKey, email } = session;
-    return { supabase, vaultKey, email };
+    return { supabase, vaultKey, email, expiresAt };
   }
 
+  /** A missing file is fine. Any other failure throws, because the key is still there. */
   static clear(): void {
-    try {
-      fs.unlinkSync(SESSION_FILE);
-    } catch {
-      // Already gone.
-    }
+    fs.rmSync(SESSION_FILE, { force: true });
   }
 
   static get path(): string {

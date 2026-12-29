@@ -1,6 +1,7 @@
--- The server stores ciphertext only. Encryption happens on the client with a
--- key derived from the user's master password, so this table is useless to
--- anyone who dumps it, including whoever runs the database.
+-- Passwords are stored as ciphertext only. Encryption happens on the client
+-- with a key derived from the user's master password, so nobody who dumps this
+-- table can read them, including whoever runs the database. The service and
+-- username columns are plaintext.
 
 create table if not exists public.passwords (
     id                 uuid primary key default gen_random_uuid(),
@@ -10,13 +11,13 @@ create table if not exists public.passwords (
     -- Format: v1.<iv>.<tag>.<ciphertext>, all base64url. See crypto/cipher.ts.
     encrypted_password text not null,
     created_at         timestamptz not null default now(),
-    updated_at         timestamptz not null default now(),
-
-    -- One entry per service per user, which is what `get <service>` assumes.
-    constraint passwords_user_service_unique unique (user_id, service)
+    updated_at         timestamptz not null default now()
 );
 
-create index if not exists passwords_user_id_idx on public.passwords (user_id);
+-- One entry per service per user, which is what `get <service>` assumes. Kept
+-- outside `create table` so that it also applies to a table that already exists.
+create unique index if not exists passwords_user_service_idx
+    on public.passwords (user_id, service);
 
 -- Keep updated_at honest even if a client forgets to set it.
 create or replace function public.touch_updated_at()
@@ -40,6 +41,10 @@ create trigger passwords_touch_updated_at
 -- is world-readable to anyone who signs up.
 
 alter table public.passwords enable row level security;
+
+-- Policies only filter rows. The role also needs access to the table itself,
+-- which Supabase no longer grants to new tables by default.
+grant select, insert, update, delete on public.passwords to authenticated;
 
 -- FORCE also subjects the table owner to these policies. auth.uid() is null in
 -- the dashboard SQL editor, so after this even the project owner cannot select
@@ -67,8 +72,3 @@ drop policy if exists "passwords are deletable by owner" on public.passwords;
 create policy "passwords are deletable by owner"
     on public.passwords for delete
     using (auth.uid() = user_id);
-
--- The previous schema mirrored auth.users and stored a reversibly encrypted
--- copy of each master password. Supabase Auth already owns identity, and the
--- master password must never be recoverable, so the table is dropped.
-drop table if exists public.users;
